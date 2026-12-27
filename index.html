@@ -21,9 +21,23 @@
   --warn-bg:#3a2d10;--warn-ink:#ffd98a;--warn-line:#9a751f}
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);
+/* iPhoneで縦スクロール中に左右へずれないよう、横方向を固定する。
+   overflow-x:clip は position:sticky（合計バー）を壊さないため優先し、
+   古いブラウザ向けに hidden を先に書く。 */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{overflow-x:hidden;overscroll-behavior-x:none;max-width:100%}
+@supports (overflow:clip){html,body{overflow-x:clip}}
+body{margin:0;background:var(--bg);color:var(--ink);position:relative;width:100%;
   font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+  overflow-wrap:break-word;touch-action:pan-y pinch-zoom;
   padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+/* 地図の中だけは横にもドラッグできるよう、地図側の設定を優先させる */
+#map,#map *{touch-action:none}
+img,video,iframe{max-width:100%}
+.preset-grid>*,.stepper>*,.choice-grid>*,.spot-chips>*,.stats>*,
+.grid2>*,.check-grid>*,.export-grid>*,.poi>*{min-width:0}
+/* 入力欄が16px未満だとiPhoneが自動ズームし、画面が左右にずれる */
+input[type=text],input[type=time]{font-size:16px;max-width:100%}
 button{font:inherit;cursor:pointer;min-height:40px}
 button:disabled{opacity:.4;cursor:not-allowed}
 button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
@@ -300,7 +314,14 @@ label.btn{cursor:pointer}
   .summary-msg{margin-top:6px;font-size:12.5px;line-height:1.5}
 }
 @media(max-width:640px){
-  .wrap{padding:8px 8px 28px}
+  .wrap{padding:8px 8px 28px;width:100%}
+  /* 長いボタン名で横にはみ出さないよう、携帯では折り返しを許可する */
+  .btn{white-space:normal;text-align:center;line-height:1.4;max-width:100%}
+  .poi{flex-wrap:wrap}
+  .poi .body{flex:1 1 130px}
+  .route-actions{margin-left:auto}
+  .spot-nav button{min-width:0;overflow-wrap:anywhere}
+  .departure input[type=time]{flex:0 1 auto;min-width:0}
   .lead{font-size:14px}
   .badges{display:none}
   .panel{padding:12px;margin:10px 0}
