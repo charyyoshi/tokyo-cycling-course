@@ -414,6 +414,9 @@ label.btn{cursor:pointer}
 .share-box p{margin:0 0 10px;font-size:14px;line-height:1.6}
 .share-box .share-btns{display:flex;flex-wrap:wrap;gap:8px}
 .share-box .share-btns .btn{flex:1 1 200px;min-height:48px}
+.share-box .share-btns .btn{display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.share-box .share-btns .btn[hidden]{display:none}
+.share-box .share-ver{margin:10px 0 0;font-size:12px;opacity:.75}
 .share-box .share-msg{margin:8px 0 0;font-weight:700}
 .share-box .share-msg:empty{display:none}
 .share-box input{width:100%;font-size:16px;padding:8px;margin-top:8px}
@@ -532,11 +535,12 @@ label.btn{cursor:pointer}
       <h3>このコースを友だちに送る</h3>
       <p>送ったリンクを開くと、同じコースがこのページに出ます。受け取った人が行き先を足したり、変えたりもできます。</p>
       <div class="share-btns">
-        <button class="btn" id="shareBtn">友だちに送る</button>
+        <a class="btn" id="shareLine" href="https://line.me/R/share" target="_blank" rel="noopener" hidden>LINEで送る</a>
         <button class="btn sub" id="shareCopyBtn">リンクをコピー</button>
       </div>
       <p class="share-msg" id="shareMsg" aria-live="polite"></p>
       <input type="text" id="shareUrl" readonly aria-label="コースのリンク" hidden>
+      <p class="share-ver">送るボタンの更新：12月28日 14:43</p>
     </div>
     <div class="export-grid">
       <div class="export-group">
@@ -1884,34 +1888,41 @@ function shareSummary(order,km){
   return SPOTS[order[0]].name+"から、"+SPOTS[order[1]].name+
     (order.length>2?"など"+(order.length-1)+"か所":"")+"をめぐる約"+km.toFixed(1)+"kmのコース";
 }
-function shareSay(t){document.getElementById("shareUrl").hidden=true;document.getElementById("shareMsg").textContent=t}
 function shareReady(){
   if(shareNow().order.length>=2)return true;
   document.getElementById("shareMsg").textContent="先に、行き先を1つ以上選んでください。";
   document.getElementById("shareUrl").hidden=true;
   return false;
 }
+// リンクは必ず画面にも出す。自動でコピーできない場合も、長押しで手でコピーできる
 function shareCopy(){
-  var msg=document.getElementById("shareMsg"),box=document.getElementById("shareUrl");
-  box.value=shareUrl();box.hidden=false;
-  copyText(shareUrl(),msg,"リンクをコピーしました。LINEやメールに貼って送れます。");
+  var msg=document.getElementById("shareMsg"),box=document.getElementById("shareUrl"),url=shareUrl();
+  box.value=url;box.hidden=false;
+  function done(){msg.textContent="コピーしました。LINEなどを開いて、貼り付けて送ってください。"}
+  function byHand(){
+    var ok=false;
+    box.focus();box.setSelectionRange(0,url.length);
+    try{ok=document.execCommand("copy")}catch(e){}
+    if(ok)done();else msg.textContent="自動でコピーできませんでした。下のリンクを長押しして、コピーしてください。";
+  }
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(url).then(done,byHand);
+  else byHand();
 }
 document.getElementById("shareCopyBtn").addEventListener("click",function(){
   if(!shareReady())return;
   shareCopy();track("send-course");
 });
-document.getElementById("shareBtn").addEventListener("click",function(){
-  if(!shareReady())return;
-  track("send-course");
-  if(!navigator.share){shareCopy();return}
-  // 送り先のアプリによってはリンクだけ・文だけになるため、リンクは文の中に入れて渡す
-  navigator.share({title:SHARE_TITLE,text:shareSummary(shareNow().order,shareKm())+"です。\n"+shareUrl()})
-    .then(function(){shareSay("共有画面で「コピー」を選んだ方は、コピーできています。LINEなどを開いて、貼り付けて送ってください。")},
-      function(e){
-        if(e&&e.name==="AbortError")shareSay("共有画面を閉じました。うまく送れないときは「リンクをコピー」を押して、LINEなどに貼り付けてください。");
-        else shareCopy();
-      });
-});
+// LINE公式の送信リンク。スマホのLINEだけで使えるため、パソコンでは出さない
+(function(){
+  var a=document.getElementById("shareLine");
+  a.hidden=!(/iPhone|iPad|iPod|Android/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1));
+  a.addEventListener("click",function(e){
+    if(!shareReady()){e.preventDefault();return}
+    a.href="https://line.me/R/share?text="+encodeURIComponent(shareSummary(shareNow().order,shareKm())+"です。\n"+shareUrl());
+    document.getElementById("shareMsg").textContent="LINEが開いたら、送る相手を選んでください。開かないときは「リンクをコピー」を使ってください。";
+    track("send-course");
+  });
+})();
 document.getElementById("shareUrl").addEventListener("focus",function(){this.select()});
 document.getElementById("gmapsLink").addEventListener("click",function(){if(shareNow().order.length>=2)track("open-google-maps")});
 function openShared(hash){
