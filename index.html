@@ -407,6 +407,21 @@ label.btn{cursor:pointer}
   body{background:#fff}.panel,.stat{box-shadow:none;border:1px solid #ccc}
   .summary-bar{position:static}
 }
+
+/* 友だちに送る */
+.share-box{border:2px solid var(--teal);border-radius:14px;padding:14px;margin:14px 0 4px}
+.share-box h3{margin:0 0 4px;font-size:17px}
+.share-box p{margin:0 0 10px;font-size:14px;line-height:1.6}
+.share-box .share-btns{display:flex;flex-wrap:wrap;gap:8px}
+.share-box .share-btns .btn{flex:1 1 200px;min-height:48px}
+.share-box .share-msg{margin:8px 0 0;font-weight:700}
+.share-box .share-msg:empty{display:none}
+.share-box input{width:100%;font-size:16px;padding:8px;margin-top:8px}
+.arrived{border:2px solid var(--teal);border-radius:14px;padding:14px;margin:12px 0;background:var(--surface,var(--card,transparent))}
+.arrived h2{margin:0 0 6px;font-size:19px}
+.arrived p{margin:0 0 10px;line-height:1.6;font-size:15px}
+.arrived .share-btns{display:flex;flex-wrap:wrap;gap:8px}
+.arrived[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -416,6 +431,15 @@ label.btn{cursor:pointer}
   <p class="page-by">サイクルショップよしだ 吉田ルームが作りました</p>
   <p class="lead">江東区を中心に、<b>江戸川・墨田・台東・中央・港区</b>の名所旧跡・大きな公園・絶景と、<b>お団子・まんじゅう・カレーパン・メロンパン</b>などの食べ歩きスポットを巡るコース作りです。行きたい場所を選ぶだけ。①スタート地点 → ②走力 → ③目標時間 → ④行き先 の順に選ぶと、距離と時間がその場で足されていきます。自転車の通行が規制されている<b>橋やトンネルは使いません</b>。</p>
   <div class="badges"><span id="spotCountBadge">見どころ</span><span>説明とひとことつき</span><span>距離・時間を自動計算</span><span>Googleマップ連携</span><span>コース保存・ダウンロード</span></div>
+
+  <section class="arrived" id="arrived" aria-labelledby="arrivedTitle" hidden>
+    <h2 id="arrivedTitle">コースが届いています</h2>
+    <p id="arrivedText"></p>
+    <div class="share-btns">
+      <button class="btn" id="arrivedShow">コースを見る</button>
+      <button class="btn sub" id="arrivedNew">自分で最初から作る</button>
+    </div>
+  </section>
 
   <section class="panel preset-panel" aria-labelledby="presetTitle">
     <div class="preset-head">
@@ -504,6 +528,16 @@ label.btn{cursor:pointer}
   <section class="panel" id="exportPanel">
     <h3>作ったコースを持ち帰る・保存する</h3>
     <p class="note">行き先を1つ以上選ぶと使えます。Googleマップで実際の道を確認したり、ファイルでダウンロードしたり、このページに保存したりできます。</p>
+    <div class="share-box" id="shareBox">
+      <h3>このコースを友だちに送る</h3>
+      <p>送ったリンクを開くと、同じコースがこのページに出ます。受け取った人が行き先を足したり、変えたりもできます。</p>
+      <div class="share-btns">
+        <button class="btn" id="shareBtn">友だちに送る</button>
+        <button class="btn sub" id="shareCopyBtn">リンクをコピー</button>
+      </div>
+      <p class="share-msg" id="shareMsg" aria-live="polite"></p>
+      <input type="text" id="shareUrl" readonly aria-label="コースのリンク" hidden>
+    </div>
     <div class="export-grid">
       <div class="export-group">
         <h4>Googleマップへ</h4>
@@ -1806,6 +1840,102 @@ renderAll(true);
   var io=new IntersectionObserver(function(es){if(es.some(function(e){return e.isIntersecting})){io.disconnect();loadMapLib()}},{rootMargin:"900px 0px"});
   io.observe(document.getElementById("map"));
 })();
+
+/* ===== 見た人の数を数える（COUNT_SITE が空のあいだは、何も読み込まず何も送らない） ===== */
+var COUNT_SITE="";
+function track(name){
+  if(!COUNT_SITE||!window.goatcounter||!window.goatcounter.count)return;
+  window.goatcounter.count({path:name,title:name,event:true});
+}
+(function(){
+  if(!COUNT_SITE)return;
+  var x=document.createElement("script");
+  x.async=true;x.src="https://gc.zgo.at/count.js";
+  x.setAttribute("data-goatcounter","https://"+COUNT_SITE+".goatcounter.com/count");
+  document.head.appendChild(x);
+})();
+/* ===== 友だちに送る ===== */
+
+function shareCodes(){return state.order.slice()}
+function shareFind(code){return Object.prototype.hasOwnProperty.call(SPOTS,code)?code:null}
+function shareNow(){return {order:state.order,roundTrip:state.roundTrip,speed:state.speed,targetMin:state.targetMin}}
+function shareKm(){return buildRoute().total}
+var SHARE_TITLE="東京サイクリングのコース",SHARE_PAGE="https://charyyoshi.github.io/tokyo-cycling-course/";
+
+// リンクの形： #c=往復_速さ_目標時間_地点-地点-地点
+function shareUrl(){
+  var n=shareNow();
+  return SHARE_PAGE+"#c="+(n.roundTrip?1:0)+"_"+n.speed+"_"+n.targetMin+"_"+shareCodes().join("-");
+}
+function readShared(hash){
+  var m=/^#c=([01])_(12|15|20)_(\d{1,3})_([0-9A-Za-z-]{1,4000})$/.exec(hash||"");
+  if(!m)return null;
+  var order=[],lost=0;
+  m[4].split("-").forEach(function(c){
+    var id=shareFind(c);
+    if(id===null)lost++;else if(order.indexOf(id)<0)order.push(id);
+  });
+  if(order.length<2)return null;
+  var t=Number(m[3]);
+  if(!TARGETS.some(function(x){return x.min===t}))t=0;
+  return {name:"届いたコース",order:order,roundTrip:m[1]==="1",speed:Number(m[2]),targetMin:t,lost:lost};
+}
+function shareSummary(order,km){
+  return SPOTS[order[0]].name+"から、"+SPOTS[order[1]].name+
+    (order.length>2?"など"+(order.length-1)+"か所":"")+"をめぐる約"+km.toFixed(1)+"kmのコース";
+}
+function shareReady(){
+  if(shareNow().order.length>=2)return true;
+  document.getElementById("shareMsg").textContent="先に、行き先を1つ以上選んでください。";
+  document.getElementById("shareUrl").hidden=true;
+  return false;
+}
+function shareCopy(){
+  var msg=document.getElementById("shareMsg"),box=document.getElementById("shareUrl");
+  box.value=shareUrl();box.hidden=false;
+  copyText(shareUrl(),msg,"リンクをコピーしました。LINEやメールに貼って送れます。");
+}
+document.getElementById("shareCopyBtn").addEventListener("click",function(){
+  if(!shareReady())return;
+  shareCopy();track("send-course");
+});
+document.getElementById("shareBtn").addEventListener("click",function(){
+  if(!shareReady())return;
+  track("send-course");
+  if(!navigator.share){shareCopy();return}
+  navigator.share({title:SHARE_TITLE,text:shareSummary(shareNow().order,shareKm())+"です。",url:shareUrl()})
+    .catch(function(e){if(!e||e.name!=="AbortError")shareCopy()});
+});
+document.getElementById("shareUrl").addEventListener("focus",function(){this.select()});
+document.getElementById("gmapsLink").addEventListener("click",function(){if(shareNow().order.length>=2)track("open-google-maps")});
+function openShared(hash){
+  var c=readShared(hash);
+  if(!c)return false;
+  // 保存コースの読込と同じ処理を使う。ただし画面は合計欄でなく「届いています」へ動かす
+  var bar=document.getElementById("summaryBar");
+  bar.scrollIntoView=function(){};
+  applySavedCourse(c);
+  delete bar.scrollIntoView;
+  document.getElementById("saveNameInput").value="";
+  document.getElementById("exportMsg").textContent="";
+  document.getElementById("arrivedText").textContent=shareSummary(c.order,shareKm())+"です。行き先を足したり、変えたりできます。"+
+    (c.lost?"（"+c.lost+"か所は、今は掲載していないため外しました）":"");
+  document.getElementById("arrived").hidden=false;
+  document.getElementById("arrived").scrollIntoView({block:"center"});
+  track("open-sent-course");
+  return true;
+}
+function forgetHash(){try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}}
+document.getElementById("arrivedShow").addEventListener("click",function(){
+  document.getElementById("summaryBar").scrollIntoView({behavior:"smooth",block:"start"});
+});
+document.getElementById("arrivedNew").addEventListener("click",function(){
+  document.getElementById("arrived").hidden=true;forgetHash();
+  state.order=[state.order[0]];state.focus=state.order[0];renderAll(true);
+  document.getElementById("presetTitle").scrollIntoView({behavior:"smooth",block:"start"});
+});
+window.addEventListener("hashchange",function(){openShared(location.hash)});
+openShared(location.hash);
 </script>
 </body>
 </html>
