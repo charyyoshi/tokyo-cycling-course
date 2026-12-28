@@ -1903,7 +1903,8 @@ document.getElementById("shareBtn").addEventListener("click",function(){
   if(!shareReady())return;
   track("send-course");
   if(!navigator.share){shareCopy();return}
-  navigator.share({title:SHARE_TITLE,text:shareSummary(shareNow().order,shareKm())+"です。",url:shareUrl()})
+  // 送り先のアプリによってはリンクだけ・文だけになるため、リンクは文の中に入れて渡す
+  navigator.share({title:SHARE_TITLE,text:shareSummary(shareNow().order,shareKm())+"です。\n"+shareUrl()})
     .catch(function(e){if(!e||e.name!=="AbortError")shareCopy()});
 });
 document.getElementById("shareUrl").addEventListener("focus",function(){this.select()});
