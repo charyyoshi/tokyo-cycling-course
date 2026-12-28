@@ -1884,6 +1884,7 @@ function shareSummary(order,km){
   return SPOTS[order[0]].name+"から、"+SPOTS[order[1]].name+
     (order.length>2?"など"+(order.length-1)+"か所":"")+"をめぐる約"+km.toFixed(1)+"kmのコース";
 }
+function shareSay(t){document.getElementById("shareUrl").hidden=true;document.getElementById("shareMsg").textContent=t}
 function shareReady(){
   if(shareNow().order.length>=2)return true;
   document.getElementById("shareMsg").textContent="先に、行き先を1つ以上選んでください。";
@@ -1905,7 +1906,11 @@ document.getElementById("shareBtn").addEventListener("click",function(){
   if(!navigator.share){shareCopy();return}
   // 送り先のアプリによってはリンクだけ・文だけになるため、リンクは文の中に入れて渡す
   navigator.share({title:SHARE_TITLE,text:shareSummary(shareNow().order,shareKm())+"です。\n"+shareUrl()})
-    .catch(function(e){if(!e||e.name!=="AbortError")shareCopy()});
+    .then(function(){shareSay("共有画面で「コピー」を選んだ方は、コピーできています。LINEなどを開いて、貼り付けて送ってください。")},
+      function(e){
+        if(e&&e.name==="AbortError")shareSay("共有画面を閉じました。うまく送れないときは「リンクをコピー」を押して、LINEなどに貼り付けてください。");
+        else shareCopy();
+      });
 });
 document.getElementById("shareUrl").addEventListener("focus",function(){this.select()});
 document.getElementById("gmapsLink").addEventListener("click",function(){if(shareNow().order.length>=2)track("open-google-maps")});
